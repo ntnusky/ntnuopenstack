@@ -4,6 +4,10 @@ class ntnuopenstack::databases {
   $servicedata = lookup('ntnuopenstack::services', {
     'value_type' => Hash[String, Hash],
   })
+  $fasitpw = lookup('ntnuopenstack::fasit::database::password', {
+    'default_value' => undef,
+    'value_type'    => Optional[String],
+  })
   $zabbixpw = lookup('ntnuopenstack::zabbix::database::password', {
     'default_value' => undef,
     'value_type'    => Optional[String],
@@ -48,6 +52,11 @@ class ntnuopenstack::databases {
     include ntnuopenstack::keystone::database
   }
 
+  # If we are deploying the fasit-API, create a database-user with 
+  # read-access to the databases needed. 
+  if($fasitpw) {
+    include ::ntnuopenstack::fasit::database
+  }
   # If we are monitoring this platform with zabbix, create a user with
   # read-access to the databases for zabbix. 
   if($zabbixpw) {
