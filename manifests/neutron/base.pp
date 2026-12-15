@@ -17,7 +17,10 @@ class ntnuopenstack::neutron::base {
     'value_type'    => Variant[Boolean, Array[String]],
     'default_value' => false,
   })
-
+  $queue_type = lookup('ntnuopenstack::transport::queue_type', {
+    'value_type'    => Enum['ha_queues', 'quorum'],
+    'default_value' => 'ha_queues',
+  })
   $dns_domain = lookup('ntnuopenstack::neutron::dns::domain', {
     'default_value' => 'openstack.local',
     'value_type'    => String,
@@ -27,13 +30,20 @@ class ntnuopenstack::neutron::base {
   include ::ntnuopenstack::neutron::sudo
 
   if ($rabbitservers) {
-    $ha_transport_conf = {
-      rabbit_qos_prefetch_count     => 1,
-      rabbit_quorum_queue           => true,
-      rabbit_stream_fanout          => true,
-      rabbit_transient_queues_ttl   => 0,
-      rabbit_transient_quorum_queue => true,
-      rabbit_use_queue_manager      => true,
+    if ($queue_type == 'quorum') {
+      $ha_transport_conf = {
+        rabbit_qos_prefetch_count     => 1,
+        rabbit_quorum_queue           => true,
+        rabbit_stream_fanout          => true,
+        rabbit_transient_queues_ttl   => 0,
+        rabbit_transient_quorum_queue => true,
+        rabbit_use_queue_manager      => true,
+      }
+    } elsif ($queue_type == 'ha_queues') {
+      $ha_transport_conf = {
+        rabbit_ha_queues    => true,
+        amqp_durable_queues => true,
+      }
     }
   } else {
     $ha_transport_conf = {}
@@ -52,6 +62,10 @@ class ntnuopenstack::neutron::base {
   neutron_config {
     'DEFAULT/bgp_drscheduler_driver': value => 'neutron_dynamic_routing.services.bgp.scheduler.bgp_dragent_scheduler.StaticScheduler';
     'DEFAULT/max_routes': value => $max_routes;
-    'oslo_messaging_rabbit/kombu_reconnect_splay': value => 2;
+  }
+  if ($queue_type == 'quorum') {
+    neutron_config {
+      'oslo_messaging_rabbit/kombu_reconnect_splay': value => 2;
+    }
   }
 }

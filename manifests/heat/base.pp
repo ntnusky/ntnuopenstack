@@ -11,6 +11,10 @@ class ntnuopenstack::heat::base {
     'value_type'    => Variant[Boolean, Array[String]],
     'default_value' => false,
   })
+  $queue_type = lookup('ntnuopenstack::transport::queue_type', {
+    'value_type'    => Enum['ha_queues', 'quorum'],
+    'default_value' => 'ha_queues',
+  })
 
   include ::ntnuopenstack::heat::auth
   include ::ntnuopenstack::heat::cache
@@ -18,13 +22,20 @@ class ntnuopenstack::heat::base {
   require ::ntnuopenstack::repo
 
   if ($rabbitservers) {
-    $ha_transport_conf = {
-      rabbit_qos_prefetch_count     => 1,
-      rabbit_quorum_queue           => true,
-      rabbit_stream_fanout          => true,
-      rabbit_transient_queues_ttl   => 0,
-      rabbit_transient_quorum_queue => true,
-      rabbit_use_queue_manager      => true,
+    if ($queue_type == 'quorum') {
+      $ha_transport_conf = {
+        rabbit_qos_prefetch_count     => 1,
+        rabbit_quorum_queue           => true,
+        rabbit_stream_fanout          => true,
+        rabbit_transient_queues_ttl   => 0,
+        rabbit_transient_quorum_queue => true,
+        rabbit_use_queue_manager      => true,
+      }
+    } elsif ($queue_type == 'ha_queues') {
+      $ha_transport_conf = {
+        rabbit_ha_queues    => true,
+        amqp_durable_queues => true,
+      }
     }
   } else {
     $ha_transport_conf = {}
@@ -41,8 +52,10 @@ class ntnuopenstack::heat::base {
     create_domain => false,
   }
 
-  heat_config {
-    'oslo_messaging_rabbit/kombu_reconnect_splay': value => 2;
-    'oslo_concurrency/lock_path': value => '/var/lock/heat';
+  if ($queue_type == 'quorum') {
+    heat_config {
+      'oslo_messaging_rabbit/kombu_reconnect_splay': value => 2;
+      'oslo_concurrency/lock_path': value => '/var/lock/heat';
+    }
   }
 }
